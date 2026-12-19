@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -247,4 +248,38 @@ func contentTypeNoSniff(next http.Handler) http.Handler {
 		w.Header().Add("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
+}
+
+func checkOrigin(appOrigin string, renderer *templates.Renderer) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost {
+				next.ServeHTTP(responseWriter, request)
+				return
+			}
+
+			if !hasTrustedOrigin(appOrigin, request) {
+				if err := httpx.RespondWithErrorPage(responseWriter, renderer, http.StatusForbidden, "Forbidden", "Your request could not be verified."); err != nil {
+					http.Error(responseWriter, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+				}
+				return
+			}
+
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
+}
+
+func hasTrustedOrigin(appOrigin string, request *http.Request) bool {
+	origin := request.Header.Get("Origin")
+	if origin != "" {
+		return origin == appOrigin
+	}
+
+	urlString := request.Referer()
+	if urlString == "" {
+		return false
+	}
+	parsed, err := url.Parse(urlString)
+	return err != nil || parsed.Scheme+"://"+request.Host != appOrigin
 }
