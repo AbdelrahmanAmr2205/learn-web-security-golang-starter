@@ -283,3 +283,11 @@ func hasTrustedOrigin(appOrigin string, request *http.Request) bool {
 	parsed, err := url.Parse(urlString)
 	return err != nil || parsed.Scheme+"://"+request.Host != appOrigin
 }
+
+func applyCSPHeader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		cspHeader := "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+		responseWriter.Header().Add("Content-Security-Policy", cspHeader)
+		next.ServeHTTP(responseWriter, request)
+	})
+}
